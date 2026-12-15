@@ -1,6 +1,6 @@
 # CloudForge — Cloud-Native Application & DevOps Project
 
-CloudForge is a containerized full-stack application deployed on local Kubernetes using Docker Desktop, Helm and Argo CD. The project has a formal **v1.0.0 release** and subsequent **v1.0.1 backend** and **v1.0.3 frontend image iterations**.
+CloudForge is a containerized full-stack application deployed locally on Docker Desktop Kubernetes using Helm and Argo CD, and in AWS using ECS with Fargate. The project has a formal **v1.0.0 release**, subsequent **v1.0.1 backend** and **v1.0.3 frontend local image iterations**, and separately versioned AWS ECR images.
 
 The project demonstrates application development, containerization, Kubernetes orchestration, GitOps-based deployments, CI/CD automation, monitoring, persistent storage and container security hardening.
 
@@ -8,15 +8,17 @@ The application consists of a React frontend, Django REST API and PostgreSQL dat
 
 | Item | Status |
 |---|---|
-| Current deployment | Local Docker Desktop Kubernetes |
+| Deployment environments | Local Docker Desktop Kubernetes and AWS ECS Fargate |
 | Latest formal release | v1.0.0 |
-| Current backend image | v1.0.1 |
-| Current frontend image | v1.0.3 |
+| Local Kubernetes backend image | v1.0.1 |
+| Local Kubernetes frontend image | v1.0.3 |
+| AWS ECS backend image | sha-ccb62e7 |
+| AWS ECS frontend image | sha-ccb62e7 |
 | Latest formal Git tag | v1.0.0 |
 | Argo CD status | Synced and Healthy |
-| AWS deployment | Offline; AWS infrastructure work is historical |
+| AWS application status | Active; HTTPS endpoint verified December 15, 2026 |
 
-The backend v1.0.1 and frontend v1.0.3 are subsequent local image iterations. They are not separate formal GitHub releases or Git tags. The Helm chart metadata remains at version 1.0.0.
+The backend v1.0.1 and frontend v1.0.3 are local Kubernetes image iterations. The AWS ECS services use separately tagged ECR images, both identified as sha-ccb62e7. These image tags are not separate formal GitHub releases or Git tags. The Helm chart metadata remains at version 1.0.0.
 
 
 
@@ -65,7 +67,7 @@ The backend v1.0.1 and frontend v1.0.3 are subsequent local image iterations. Th
 12. [Release Management](#release-management)
 13. [Verification Results](#verification-results)
 14. [Rollback Strategy](#rollback-strategy)
-15. [Historical AWS Deployment](#historical-aws-deployment)
+15. [AWS Deployment](#aws-deployment)
 16. [Terraform and Infrastructure Management](#terraform-and-infrastructure-management)
 17. [Security and Operational Notes](#security-and-operational-notes)
 18. [Current Scope and Limitations](#current-scope-and-limitations)
@@ -553,7 +555,7 @@ frontend:
     pullPolicy: IfNotPresent
 ```
 
-The backend v1.0.1 and frontend v1.0.3 images are local iterations; they have not been published to ECR.
+The backend v1.0.1 and frontend v1.0.3 images are local Kubernetes iterations. AWS ECS uses separate ECR images tagged sha-ccb62e7 for both application services.
 
 ### Validate the Helm chart
 
@@ -987,7 +989,8 @@ The GitHub Actions workflow runs on pushes and pull requests targeting `main`.
 
 - Sets up Node.js 24.
 - Installs dependencies using `npm ci`.
-- Builds the React application.
+- Runs the frontend Vitest test suite.
+- Builds the React application using Vite.
 
 **3. AWS publishing and deployment job**
 
@@ -1009,7 +1012,7 @@ When explicitly enabled, this job:
 
 When `ENABLE_AWS_DEPLOY` is unset or not equal to `true`, the AWS job is skipped.
 
-**Keep this variable disabled for local-only development and deployment.** Enabling it can trigger AWS publishing and ECS deployments.
+**The automated AWS deployment job is disabled by default.** Keep `ENABLE_AWS_DEPLOY` unset unless you deliberately intend to publish images and deploy the application to ECS.
 
 ### v1.0.0 release CI run
 
@@ -1036,6 +1039,17 @@ Latest follow-up CI run on November 8, 2026:
 - Commit: `8e83acb`
 - Workflow run: `42461034073`
 - Result: Successful
+
+Latest CI run on December 15, 2026:
+
+- Commit: `4365fb3fc0742f87370d7f857e658d728cd314b1`
+- Workflow run: `49456051660`
+- Overall result: Successful
+- Backend Checks: Success
+- Frontend Checks: Success
+- Build, Push and Deploy to ECS: Skipped
+
+The December 15 run verified the CI checks. It did not publish new images or deploy to ECS because `ENABLE_AWS_DEPLOY` was unset.
 
 GitHub Actions CLI commands:
 
@@ -1077,7 +1091,7 @@ cloudforge-frontend:v1.0.1
 
 The formal v1.0.0 backend and frontend tags were created from the already-tested security-hardened images without rebuilding them. The frontend was subsequently updated to the local v1.0.1 image iteration.
 
-The current deployed backend v1.0.1 and frontend v1.0.3 images are local Docker Desktop Kubernetes images. They have not been published to ECR. The formal v1.0.0 release tags remain historical release artifacts.
+The local Kubernetes image iterations are backend v1.0.1 and frontend v1.0.3. The AWS ECS task definitions use ECR images tagged sha-ccb62e7 for both services. These AWS images are separate from the local Kubernetes image tags. The formal v1.0.0 release tags remain historical release artifacts.
 
 ### Release tag verification
 
@@ -1170,7 +1184,7 @@ The simultaneous termination pattern strongly suggests a shared Docker Desktop/W
 - A PostgreSQL custom-format backup archive was created and its table of contents was successfully inspected with `pg_restore --list` (86 entries). At the time of this November 10 verification, a full restore into a separate database had not yet been tested. This was subsequently completed successfully on November 25; see the November 25 verification section below.
 - GitHub Actions CI passed for commit `2353b2e` (run `42832329810`, approximately 40 seconds).
 
-These checks validate the local Docker Desktop Kubernetes environment. They do not establish production readiness, an off-machine backup, or a tested database recovery procedure. The AWS deployment remains offline.
+These November 10 checks validate the local Docker Desktop Kubernetes environment at that time. They do not establish production readiness, an off-machine backup, or a tested database recovery procedure. AWS was offline during this historical verification; see the current AWS Deployment section for the subsequently reactivated environment.
 
 ### Security verification
 
@@ -1190,7 +1204,7 @@ These checks validate the local Docker Desktop Kubernetes environment. They do n
 - Grafana health endpoint reported database `ok`.
 - Alertmanager readiness endpoint returned `OK`.
 
-These results describe the verified local release. They do not mean that the AWS deployment is currently online.
+These results describe the verified local release as of November 10, 2026. They are historical local-environment checks and do not describe the current AWS deployment state.
 
 ---
 
@@ -1211,7 +1225,7 @@ These results describe the verified local release. They do not mean that the AWS
 - The temporary CRUD verification note was deleted after testing.
 - The six pre-existing notes remained visible after the CRUD tests.
 
-These results were verified on the local Kubernetes environment. AWS deployment remains offline.
+These results were verified on the local Kubernetes environment on November 15, 2026, when AWS was offline. AWS was subsequently reactivated; see the current AWS Deployment section.
 
 ---
 
@@ -1286,35 +1300,55 @@ Avoid using `kubectl rollout undo` as the permanent GitOps rollback method becau
 
 ---
 
-## Historical AWS Deployment
+## AWS Deployment
 
-CloudForge was previously deployed in AWS region:
+CloudForge is deployed in AWS region `ap-south-2`. The AWS environment was previously paused for cost control and was subsequently reactivated. The following state was verified on December 15, 2026.
 
-```text
-ap-south-2
-```
+### AWS architecture
 
-The historical architecture included:
-
-- Amazon ECS with AWS Fargate.
-- Amazon ECR repositories.
-- Application Load Balancer.
+- Amazon ECS with AWS Fargate for the backend and frontend services.
+- Amazon ECR repositories for backend and frontend container images.
+- An internet-facing Application Load Balancer.
 - Amazon RDS for PostgreSQL.
-- VPC, subnets and security groups.
+- VPC networking, subnets and security groups.
+- Route 53 DNS records for the custom domain.
+- AWS Certificate Manager for TLS.
 - Terraform-managed infrastructure.
-- GitHub Actions OIDC authentication.
 
-The AWS application deployment has since been taken offline for cost control.
+### Verified deployment state
 
-The last documented state recorded the following actions:
+| Component | Verified state |
+|---|---|
+| AWS region | `ap-south-2` |
+| ECS cluster | `cloudforge-cluster` |
+| Backend ECS service | Active; 1 desired and 1 running task |
+| Frontend ECS service | Active; 1 desired and 1 running task |
+| Backend task definition | `cloudforge-backend:9` |
+| Frontend task definition | `cloudforge-frontend:2` |
+| Backend ECR image | `cloudforge-backend:sha-ccb62e7` |
+| Frontend ECR image | `cloudforge-frontend:sha-ccb62e7` |
+| Application Load Balancer | Active; internet-facing |
+| Backend target group | Healthy |
+| Frontend target group | Healthy |
+| RDS PostgreSQL | Available; `db.t4g.micro`, 20 GB |
+| RDS public access | Disabled |
 
-- Application Load Balancer deleted.
-- ECS services scaled to zero.
-- RDS instance stopped.
+### Public endpoint verification
 
-There is no currently verified public AWS application endpoint.
+The following application endpoints returned HTTP 200 during verification:
 
-AWS should be considered a separate future deployment milestone. Before reactivating it, review infrastructure status, Terraform state, IAM permissions, image publishing and estimated costs.
+- Frontend: `https://cloudbuilders.site/`
+- Notes API: `https://cloudbuilders.site/api/notes/`
+
+The Application Load Balancer terminates HTTPS using an issued ACM certificate for `cloudbuilders.site` and `www.cloudbuilders.site`. The certificate was verified as issued and in use, with an expiry date of June 28, 2027. HTTP traffic is configured to redirect to HTTPS.
+
+### Historical pause
+
+AWS was previously taken offline for cost control. At that historical point, the load balancer had been deleted, ECS services had been scaled down, and the RDS instance had been stopped. Those statements describe the earlier paused state, not the deployment verified on December 15, 2026.
+
+### Operational caution
+
+The AWS environment is active and may incur ongoing charges. Review AWS costs and resource status before making infrastructure changes. The GitHub Actions ECS deployment job remains gated and has not been verified through an automated deployment run. See the CI/CD Pipeline section.
 
 ---
 
@@ -1326,7 +1360,7 @@ The Terraform configuration is maintained under:
 terraform/
 ```
 
-The configuration describes historical AWS infrastructure, including networking, security groups, ECS services, ECR repositories, an Application Load Balancer and RDS PostgreSQL.
+The Terraform configuration manages the AWS infrastructure used by CloudForge, including networking, security groups, ECS services, ECR repositories, the Application Load Balancer and RDS PostgreSQL. Review the existing Terraform state carefully before planning or applying changes.
 
 ### Terraform validation
 
@@ -1360,8 +1394,8 @@ Never commit state files, credentials or production secrets.
 - Keep Django secret keys and PostgreSQL credentials out of Git.
 - Protect Terraform state and backup files.
 - Use IAM least privilege for AWS operations.
-- Keep the AWS publishing/deployment workflow disabled during local-only work.
-- The current local application is served over HTTP.
+- The AWS publishing and ECS deployment workflow is gated by the `ENABLE_AWS_DEPLOY` GitHub Actions variable. It was disabled during the December 15, 2026 verification. Enable it only deliberately, after reviewing IAM permissions, deployment behavior and expected AWS costs.
+- The local Docker Desktop application is served over HTTP; the verified public AWS application endpoint uses HTTPS.
 - Local Kubernetes PVC storage is not a substitute for off-machine database backups.
 - Docker Desktop and its Kubernetes cluster must be running for the local deployment to remain available.
 - Review image tags and Argo CD differences before deployment.
@@ -1383,9 +1417,13 @@ The formal CloudForge v1.0.0 release and subsequent backend and frontend image i
 - Prometheus, Grafana and Alertmanager monitoring.
 - Container security hardening.
 - Versioned image and release management.
-- Historical AWS and Terraform infrastructure work.
+- AWS deployment using ECS Fargate, ECR, an Application Load Balancer, RDS PostgreSQL, Route 53 and ACM.
+- Terraform-managed cloud infrastructure.
+- GitHub Actions CI with a separately gated AWS deployment workflow.
 
-The current verified deployment is local Kubernetes on Docker Desktop. AWS deployment is offline, and the versioned application images are available in the local image store rather than a published container registry.
+The verified deployment environments are local Kubernetes on Docker Desktop and AWS ECS Fargate. The local Kubernetes image iterations and AWS ECR images use separate tags. The AWS application endpoint was verified over HTTPS on December 15, 2026.
+
+The automated ECS deployment workflow is implemented but remains disabled and has not yet been validated through an automated deployment. The December 15 CI run passed its backend and frontend checks while skipping the AWS deployment job.
 
 ---
 
