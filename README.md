@@ -1,6 +1,6 @@
 # CloudForge — Cloud-Native Application & DevOps Project
 
-CloudForge is a containerized full-stack application deployed locally on Docker Desktop Kubernetes using Helm and Argo CD, and in AWS using ECS with Fargate. The project has a formal **v1.0.0 release**, subsequent **v1.0.1 backend** and **v1.0.3 frontend local image iterations**, and separately versioned AWS ECR images.
+CloudForge is a containerized full-stack application deployed locally on Docker Desktop Kubernetes using Helm and Argo CD, and in AWS using ECS with Fargate. The project has a formal **v1.0.0 release**, subsequent **v1.0.1 backend** and **v1.0.4 frontend local image iterations**, and separately versioned AWS ECR images.
 
 The project demonstrates application development, containerization, Kubernetes orchestration, GitOps-based deployments, CI/CD automation, monitoring, persistent storage and container security hardening.
 
@@ -11,14 +11,14 @@ The application consists of a React frontend, Django REST API and PostgreSQL dat
 | Deployment environments | Local Docker Desktop Kubernetes and AWS ECS Fargate |
 | Latest formal release | v1.0.0 |
 | Local Kubernetes backend image | v1.0.1 |
-| Local Kubernetes frontend image | v1.0.3 |
+| Local Kubernetes frontend image | v1.0.4 |
 | AWS ECS backend image | sha-ccb62e7 |
 | AWS ECS frontend image | sha-ccb62e7 |
 | Latest formal Git tag | v1.0.0 |
-| Argo CD status | Synced and Healthy |
+| Argo CD status | OutOfSync and Healthy |
 | AWS application status | Active; HTTPS endpoint verified December 15, 2026 |
 
-The backend v1.0.1 and frontend v1.0.3 are local Kubernetes image iterations. The AWS ECS services use separately tagged ECR images, both identified as sha-ccb62e7. These image tags are not separate formal GitHub releases or Git tags. The Helm chart metadata remains at version 1.0.0.
+The backend v1.0.1 and frontend v1.0.4 are local Kubernetes image iterations. The AWS ECS services use separately tagged ECR images, both identified as sha-ccb62e7. These image tags are not separate formal GitHub releases or Git tags. The Helm chart metadata remains at version 1.0.0.
 
 
 
@@ -482,7 +482,7 @@ Frontend:
 ```bash
 docker build \
   --build-arg VITE_API_URL= \
-  -t cloudforge-frontend:v1.0.3 \
+  -t cloudforge-frontend:v1.0.4 \
   ./app/frontend/notes-frontend
 ```
 
@@ -490,7 +490,7 @@ Verify the image tags:
 
 ```bash
 docker image inspect cloudforge-backend:v1.0.1
-docker image inspect cloudforge-frontend:v1.0.3
+docker image inspect cloudforge-frontend:v1.0.4
 ```
 
 Ensure the Docker Desktop Kubernetes node can see both images before deploying. The Helm configuration uses `IfNotPresent`, which allows Kubernetes to use locally available images.
@@ -551,11 +551,11 @@ backend:
 frontend:
   image:
     repository: cloudforge-frontend
-    tag: v1.0.3
+    tag: v1.0.4
     pullPolicy: IfNotPresent
 ```
 
-The backend v1.0.1 and frontend v1.0.3 images are local Kubernetes iterations. AWS ECS uses separate ECR images tagged sha-ccb62e7 for both application services.
+The backend v1.0.1 and frontend v1.0.4 images are local Kubernetes iterations. AWS ECS uses separate ECR images tagged sha-ccb62e7 for both application services.
 
 ### Validate the Helm chart
 
@@ -907,7 +907,7 @@ The Docker Compose monitoring environment is not the Kubernetes monitoring envir
 
 ## Container Security
 
-The CloudForge backend v1.0.1 and frontend v1.0.3 images are the current deployed local Kubernetes image iterations. The formal v1.0.0 release images remain historical release artifacts.
+The CloudForge backend v1.0.1 and frontend v1.0.4 images are the current deployed local Kubernetes image iterations. The formal v1.0.0 release images remain historical release artifacts.
 
 ### Backend security
 
@@ -925,7 +925,7 @@ The CloudForge backend v1.0.1 and frontend v1.0.3 images are the current deploye
 
 | Setting | Value |
 |---|---|
-| Image | `cloudforge-frontend:v1.0.3` |
+| Image | `cloudforge-frontend:v1.0.4` |
 | User | `node` |
 | UID/GID | `1000` |
 | Non-root enforcement | Enabled |
@@ -1078,7 +1078,7 @@ CloudForge v1.0.0 is the first stable tagged release.
 | Docker backend tag | `v1.0.0` |
 | Docker frontend tag at formal release | `v1.0.0` |
 | Current backend image iteration | `v1.0.1` |
-| Current frontend image iteration | `v1.0.3` |
+| Current frontend image iteration | `v1.0.4` |
 | Git tag | `v1.0.0` |
 | Release commit | `a8195a94eab232626809756a7532747ef7d52672` |
 
@@ -1086,12 +1086,12 @@ CloudForge v1.0.0 is the first stable tagged release.
 
 ```text
 cloudforge-backend:v1.0.0
-cloudforge-frontend:v1.0.1
+cloudforge-frontend:v1.0.0
 ```
 
 The formal v1.0.0 backend and frontend tags were created from the already-tested security-hardened images without rebuilding them. The frontend was subsequently updated to the local v1.0.1 image iteration.
 
-The local Kubernetes image iterations are backend v1.0.1 and frontend v1.0.3. The AWS ECS task definitions use ECR images tagged sha-ccb62e7 for both services. These AWS images are separate from the local Kubernetes image tags. The formal v1.0.0 release tags remain historical release artifacts.
+The local Kubernetes image iterations are backend v1.0.1 and frontend v1.0.4. The AWS ECS task definitions use ECR images tagged sha-ccb62e7 for both services. These AWS images are separate from the local Kubernetes image tags. The formal v1.0.0 release tags remain historical release artifacts.
 
 ### Release tag verification
 
