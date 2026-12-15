@@ -15,8 +15,8 @@ The application consists of a React frontend, Django REST API and PostgreSQL dat
 | AWS ECS backend image | sha-ccb62e7 |
 | AWS ECS frontend image | sha-ccb62e7 |
 | Latest formal Git tag | v1.0.0 |
-| Argo CD status | OutOfSync and Healthy |
-| AWS application status | Active; HTTPS endpoint verified December 15, 2026 |
+| Argo CD status | Synced and Healthy (latest verified status) |
+| AWS application status | ECS services paused to control costs; HTTPS endpoint previously verified December 15, 2026 |
 
 The backend v1.0.1 and frontend v1.0.4 are local Kubernetes image iterations. The AWS ECS services use separately tagged ECR images, both identified as sha-ccb62e7. These image tags are not separate formal GitHub releases or Git tags. The Helm chart metadata remains at version 1.0.0.
 
