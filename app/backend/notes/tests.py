@@ -94,3 +94,15 @@ class NoteDetailTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class HealthCheckTests(APITestCase):
+    def test_health_endpoint_returns_success(self):
+        response = self.client.get("/healthz/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {"status": "ok"})
+        self.assertEqual(
+            response["Content-Type"],
+            "application/json",
+        )

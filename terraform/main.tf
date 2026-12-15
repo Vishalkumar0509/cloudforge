@@ -57,6 +57,20 @@ resource "aws_security_group" "cloudforge_alb" {
   description = "Security group for CloudForge Application Load Balancer"
   vpc_id      = aws_vpc.cloudforge.id
 
+  ingress {
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
   lifecycle {
     prevent_destroy = true
   }
@@ -211,14 +225,12 @@ resource "aws_lb_listener" "cloudforge_http" {
   protocol          = "HTTP"
 
   default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.cloudforge_frontend.arn
+    type = "redirect"
 
-    forward {
-      target_group {
-        arn    = aws_lb_target_group.cloudforge_frontend.arn
-        weight = 1
-      }
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
     }
   }
 
@@ -232,13 +244,12 @@ resource "aws_lb_listener_rule" "cloudforge_api" {
   priority     = 20
 
   action {
-    type = "forward"
+    type = "redirect"
 
-    forward {
-      target_group {
-        arn    = aws_lb_target_group.cloudforge_backend.arn
-        weight = 1
-      }
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
     }
   }
 
@@ -253,6 +264,39 @@ resource "aws_lb_listener_rule" "cloudforge_api" {
   }
 }
 
+resource "aws_lb_listener" "cloudforge_https" {
+  load_balancer_arn = aws_lb.cloudforge.arn
+  port              = 443
+  protocol          = "HTTPS"
+  certificate_arn   = "arn:aws:acm:ap-south-2:024265812756:certificate/853b4913-f38e-4292-8e88-6e2f6c37d30c"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.cloudforge_frontend.arn
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_lb_listener_rule" "cloudforge_https_api" {
+  listener_arn = aws_lb_listener.cloudforge_https.arn
+  priority     = 20
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.cloudforge_backend.arn
+  }
+
+  condition {
+    path_pattern {
+      values = ["/api/*"]
+    }
+  }
+}
+
 resource "aws_ecs_cluster" "cloudforge" {
   name = "cloudforge-cluster"
 
@@ -264,7 +308,7 @@ resource "aws_ecs_cluster" "cloudforge" {
 resource "aws_ecs_service" "cloudforge_backend" {
   name            = "cloudforge-backend"
   cluster         = aws_ecs_cluster.cloudforge.id
-  task_definition = "cloudforge-backend:5"
+  task_definition = "cloudforge-backend:9"
   desired_count   = 1
   launch_type     = "FARGATE"
 
@@ -290,13 +334,14 @@ resource "aws_ecs_service" "cloudforge_backend" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [task_definition]
   }
 }
 
 resource "aws_ecs_service" "cloudforge_frontend" {
   name            = "cloudforge-frontend"
   cluster         = aws_ecs_cluster.cloudforge.id
-  task_definition = "cloudforge-frontend:1"
+  task_definition = "cloudforge-frontend:2"
   desired_count   = 1
   launch_type     = "FARGATE"
 
@@ -321,6 +366,7 @@ resource "aws_ecs_service" "cloudforge_frontend" {
 
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [task_definition]
   }
 }
 

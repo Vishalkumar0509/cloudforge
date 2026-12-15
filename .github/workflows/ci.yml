@@ -12,8 +12,16 @@ on:
 permissions:
   contents: read
 
-jobs:
+concurrency:
+  group: cloudforge-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
+env:
+  AWS_REGION: ap-south-2
+  ECS_CLUSTER: cloudforge-cluster
+  ECR_REGISTRY: 024265812756.dkr.ecr.ap-south-2.amazonaws.com
+
+jobs:
   backend:
     name: Backend Checks
     runs-on: ubuntu-24.04
@@ -39,6 +47,7 @@ jobs:
       POSTGRES_PASSWORD: password123
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: 5432
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -56,15 +65,14 @@ jobs:
 
       - name: Run Django checks
         working-directory: app/backend
-        run: |
-          python manage.py check
+        run: python manage.py check
 
       - name: Run backend tests
         working-directory: app/backend
         run: python manage.py test notes
 
   frontend:
-    name: Frontend Build
+    name: Frontend Checks
     runs-on: ubuntu-24.04
 
     steps:
@@ -89,14 +97,17 @@ jobs:
       - name: Build Vite application
         working-directory: app/frontend/notes-frontend
         env:
-          VITE_API_URL: ''
+          VITE_API_URL: ""
         run: npm run build
 
-
-  docker:
-    name: Build and Push Docker Images to ECR
+  deploy:
+    name: Build, Push and Deploy to ECS
     runs-on: ubuntu-24.04
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ENABLE_AWS_DEPLOY == 'true'
+
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.ENABLE_AWS_DEPLOY == 'true'
 
     needs:
       - backend
@@ -107,7 +118,6 @@ jobs:
       id-token: write
 
     steps:
-
       - name: Checkout repository
         uses: actions/checkout@v5
 
@@ -118,70 +128,192 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::024265812756:role/CloudForgeGitHubActionsECRRole
-          aws-region: ap-south-2
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
 
       - name: Login to Amazon ECR
-        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Extract backend image metadata
-        id: backend-meta
-        uses: docker/metadata-action@v6
-        with:
-          images: 024265812756.dkr.ecr.ap-south-2.amazonaws.com/cloudforge-backend
-          tags: |
-            type=raw,value=latest
-            type=sha
-
       - name: Build and push backend image
+        id: backend-image
         uses: docker/build-push-action@v7
         with:
           context: ./app/backend
           file: ./app/backend/Dockerfile
           push: true
-          tags: ${{ steps.backend-meta.outputs.tags }}
-          labels: ${{ steps.backend-meta.outputs.labels }}
-
-      - name: Extract frontend image metadata
-        id: frontend-meta
-        uses: docker/metadata-action@v6
-        with:
-          images: 024265812756.dkr.ecr.ap-south-2.amazonaws.com/cloudforge-frontend
           tags: |
-            type=raw,value=latest
-            type=sha
+            ${{ env.ECR_REGISTRY }}/cloudforge-backend:run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
 
       - name: Build and push frontend image
+        id: frontend-image
         uses: docker/build-push-action@v7
         with:
           context: ./app/frontend/notes-frontend
           file: ./app/frontend/notes-frontend/Dockerfile
           push: true
-          tags: ${{ steps.frontend-meta.outputs.tags }}
-          labels: ${{ steps.frontend-meta.outputs.labels }}
+          tags: |
+            ${{ env.ECR_REGISTRY }}/cloudforge-frontend:run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
           build-args: |
             VITE_API_URL=
 
       - name: Deploy backend to ECS
+        env:
+          IMAGE_URI: ${{ env.ECR_REGISTRY }}/cloudforge-backend@${{ steps.backend-image.outputs.digest }}
         run: |
+          set -euo pipefail
+
+          SERVICE="cloudforge-backend"
+          CONTAINER="cloudforge-backend"
+
+          CURRENT_TASK_DEF=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)
+
+          if [ -z "$CURRENT_TASK_DEF" ] || [ "$CURRENT_TASK_DEF" = "None" ]; then
+            echo "Could not find the current backend task definition."
+            exit 1
+          fi
+
+          aws ecs describe-task-definition \
+            --task-definition "$CURRENT_TASK_DEF" \
+            --query 'taskDefinition' \
+            --output json > /tmp/backend-task-definition.json
+
+          jq --arg container "$CONTAINER" --arg image "$IMAGE_URI" '
+            if any(.containerDefinitions[]; .name == $container) then
+              del(
+                .taskDefinitionArn,
+                .revision,
+                .status,
+                .requiresAttributes,
+                .compatibilities,
+                .registeredAt,
+                .registeredBy,
+                .deregisteredAt
+              )
+              | .containerDefinitions |= map(
+                  if .name == $container then .image = $image else . end
+                )
+            else
+              error("Backend container not found in task definition")
+            end
+          ' /tmp/backend-task-definition.json > /tmp/backend-task-definition-new.json
+
+          NEW_TASK_DEF=$(aws ecs register-task-definition \
+            --cli-input-json file:///tmp/backend-task-definition-new.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "Registered backend task definition: $NEW_TASK_DEF"
+
           aws ecs update-service \
-            --cluster cloudforge-cluster \
-            --service cloudforge-backend \
-            --force-new-deployment \
-            --region ap-south-2
+            --cluster "$ECS_CLUSTER" \
+            --service "$SERVICE" \
+            --task-definition "$NEW_TASK_DEF" \
+            --region "$AWS_REGION"
+
           aws ecs wait services-stable \
-            --cluster cloudforge-cluster \
-            --services cloudforge-backend \
-            --region ap-south-2
+            --cluster "$ECS_CLUSTER" \
+            --services "$SERVICE" \
+            --region "$AWS_REGION"
 
       - name: Deploy frontend to ECS
+        env:
+          IMAGE_URI: ${{ env.ECR_REGISTRY }}/cloudforge-frontend@${{ steps.frontend-image.outputs.digest }}
         run: |
+          set -euo pipefail
+
+          SERVICE="cloudforge-frontend"
+          CONTAINER="cloudforge-frontend"
+
+          CURRENT_TASK_DEF=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)
+
+          if [ -z "$CURRENT_TASK_DEF" ] || [ "$CURRENT_TASK_DEF" = "None" ]; then
+            echo "Could not find the current frontend task definition."
+            exit 1
+          fi
+
+          aws ecs describe-task-definition \
+            --task-definition "$CURRENT_TASK_DEF" \
+            --query 'taskDefinition' \
+            --output json > /tmp/frontend-task-definition.json
+
+          jq --arg container "$CONTAINER" --arg image "$IMAGE_URI" '
+            if any(.containerDefinitions[]; .name == $container) then
+              del(
+                .taskDefinitionArn,
+                .revision,
+                .status,
+                .requiresAttributes,
+                .compatibilities,
+                .registeredAt,
+                .registeredBy,
+                .deregisteredAt
+              )
+              | .containerDefinitions |= map(
+                  if .name == $container then .image = $image else . end
+                )
+            else
+              error("Frontend container not found in task definition")
+            end
+          ' /tmp/frontend-task-definition.json > /tmp/frontend-task-definition-new.json
+
+          NEW_TASK_DEF=$(aws ecs register-task-definition \
+            --cli-input-json file:///tmp/frontend-task-definition-new.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "Registered frontend task definition: $NEW_TASK_DEF"
+
           aws ecs update-service \
-            --cluster cloudforge-cluster \
-            --service cloudforge-frontend \
-            --force-new-deployment \
-            --region ap-south-2
+            --cluster "$ECS_CLUSTER" \
+            --service "$SERVICE" \
+            --task-definition "$NEW_TASK_DEF" \
+            --region "$AWS_REGION"
+
           aws ecs wait services-stable \
-            --cluster cloudforge-cluster \
-            --services cloudforge-frontend \
-            --region ap-south-2
+            --cluster "$ECS_CLUSTER" \
+            --services "$SERVICE" \
+            --region "$AWS_REGION"
+
+      - name: Verify deployed ECS task definitions
+        run: |
+          aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services cloudforge-backend cloudforge-frontend \
+            --region "$AWS_REGION" \
+            --query 'services[*].[serviceName,taskDefinition,desiredCount,runningCount]' \
+            --output table
+
+      - name: HTTPS smoke tests
+        run: |
+          set -euo pipefail
+
+          curl --fail --silent --show-error \
+            --retry 12 --retry-delay 10 --retry-all-errors \
+            https://cloudbuilders.site/ \
+            --output /dev/null
+
+          echo "Frontend HTTPS smoke test passed."
+
+          curl --fail --silent --show-error \
+            --retry 12 --retry-delay 10 --retry-all-errors \
+            https://cloudbuilders.site/api/notes/ \
+            --output /tmp/cloudforge-api-response.json
+
+          echo "Backend API HTTPS smoke test passed."
+          cat /tmp/cloudforge-api-response.json
