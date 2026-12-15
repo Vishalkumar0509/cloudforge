@@ -16,7 +16,7 @@ The application consists of a React frontend, Django REST API and PostgreSQL dat
 | AWS ECS frontend image | sha-ccb62e7 |
 | Latest formal Git tag | v1.0.0 |
 | Argo CD status | Synced and Healthy (latest verified status) |
-| AWS application status | ECS services paused to control costs; HTTPS endpoint previously verified December 15, 2026 |
+| AWS application status | ECS Fargate backend and frontend services active (1/1 task each); HTTPS endpoint verified December 15, 2026 |
 
 The backend v1.0.1 and frontend v1.0.4 are local Kubernetes image iterations. The AWS ECS services use separately tagged ECR images, both identified as sha-ccb62e7. These image tags are not separate formal GitHub releases or Git tags. The Helm chart metadata remains at version 1.0.0.
 
@@ -1042,14 +1042,15 @@ Latest follow-up CI run on November 8, 2026:
 
 Latest CI run on December 15, 2026:
 
-- Commit: `4365fb3fc0742f87370d7f857e658d728cd314b1`
-- Workflow run: `49456051660`
+- Commit: `dcf31f9`
+- Workflow run: `49567912918`
 - Overall result: Successful
 - Backend Checks: Success
 - Frontend Checks: Success
 - Build, Push and Deploy to ECS: Skipped
+- Reason: `ENABLE_AWS_DEPLOY` was unset.
 
-The December 15 run verified the CI checks. It did not publish new images or deploy to ECS because `ENABLE_AWS_DEPLOY` was unset.
+The latest run verified the backend and frontend CI checks. It did not publish new images or deploy to ECS.
 
 GitHub Actions CLI commands:
 
