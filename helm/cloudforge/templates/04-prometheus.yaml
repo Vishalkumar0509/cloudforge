@@ -64,6 +64,7 @@ spec:
       labels:
         app: prometheus
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 65534
       containers:
