@@ -2,6 +2,19 @@
 
 CloudForge is a containerized full-stack application deployed locally on Docker Desktop Kubernetes using Helm and Argo CD, and in AWS using ECS with Fargate. The project has a formal **v1.0.0 release**, subsequent **v1.0.1 backend** and **v1.0.4 frontend local image iterations**, and separately versioned AWS ECR images.
 
+## Live Demo
+
+**Frontend:** https://cloudforge-portfolio.netlify.app
+
+The frontend is deployed on Netlify in frontend-only demo mode.
+
+**Demo limitations:**
+- The CloudForge AWS backend is currently offline.
+- Notes cannot be created, edited, or deleted.
+- No data is persisted in this demo.
+
+The original source code and infrastructure configuration remain available in this repository.
+
 The project demonstrates application development, containerization, Kubernetes orchestration, GitOps-based deployments, CI/CD automation, monitoring, persistent storage and container security hardening.
 
 The application consists of a React frontend, Django REST API and PostgreSQL database, supported by Prometheus, Grafana and Alertmanager.
